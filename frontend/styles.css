@@ -1,0 +1,360 @@
+/* 金融数据治理与数据安全合规助手 — 样式表 */
+
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --accent-primary: #1d4ed8;
+  --accent-primary-hover: #1e40af;
+  --accent-soft: #eff6ff;
+  --reg-border: #0f766e;
+  --reg-bg: #f0fdfa;
+  --reg-badge-bg: #ccfbf1;
+  --reg-badge-text: #115e59;
+  --std-border: #0369a1;
+  --std-bg: #f0f9ff;
+  --std-badge-bg: #e0f2fe;
+  --std-badge-text: #075985;
+  --prac-border: #b45309;
+  --prac-bg: #fffbeb;
+  --prac-badge-bg: #fef3c7;
+  --prac-badge-text: #92400e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 自定义细滚动条 */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+
+/* 中文法律条文与Markdown排版 */
+.compliance-markdown {
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.compliance-markdown p {
+  margin: 0.45rem 0;
+}
+
+.compliance-markdown p:first-child {
+  margin-top: 0;
+}
+
+.compliance-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.compliance-markdown h1,
+.compliance-markdown h2,
+.compliance-markdown h3,
+.compliance-markdown h4 {
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0.85rem 0 0.4rem;
+  line-height: 1.45;
+}
+
+.compliance-markdown h1 { font-size: 1.125rem; }
+.compliance-markdown h2 { font-size: 1.05rem; }
+.compliance-markdown h3 { font-size: 0.975rem; }
+
+.compliance-markdown ul,
+.compliance-markdown ol {
+  margin: 0.45rem 0;
+  padding-left: 1.35rem;
+}
+
+.compliance-markdown ul {
+  list-style-type: disc;
+}
+
+.compliance-markdown ol {
+  list-style-type: decimal;
+}
+
+.compliance-markdown li {
+  margin: 0.25rem 0;
+}
+
+.compliance-markdown blockquote {
+  margin: 0.55rem 0;
+  padding: 0.45rem 0.85rem;
+  border-left: 3px solid #94a3b8;
+  background-color: #f8fafc;
+  color: #334155;
+  border-radius: 0 0.375rem 0.375rem 0;
+}
+
+.compliance-markdown code.inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+}
+
+.compliance-markdown pre.code-block {
+  margin: 0.65rem 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.5rem;
+  background-color: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+  font-size: 0.825rem;
+  line-height: 1.6;
+}
+
+.compliance-markdown a.md-link {
+  color: var(--accent-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 500;
+}
+
+.compliance-markdown a.md-link:hover {
+  color: var(--accent-primary-hover);
+}
+
+/* 分层合规回答区块高亮 */
+.section-callout {
+  margin: 0.75rem 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.625rem;
+  border-left-width: 4px;
+  border-left-style: solid;
+  border-top: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.section-callout:first-child {
+  margin-top: 0;
+}
+
+.section-callout:last-child {
+  margin-bottom: 0;
+}
+
+.section-callout__header {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.175rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-bottom: 0.55rem;
+}
+
+.section-callout--regulation {
+  border-left-color: var(--reg-border);
+  background-color: var(--reg-bg);
+}
+
+.section-callout--regulation .section-callout__header {
+  background-color: var(--reg-badge-bg);
+  color: var(--reg-badge-text);
+}
+
+.section-callout--standard {
+  border-left-color: var(--std-border);
+  background-color: var(--std-bg);
+}
+
+.section-callout--standard .section-callout__header {
+  background-color: var(--std-badge-bg);
+  color: var(--std-badge-text);
+}
+
+.section-callout--practice {
+  border-left-color: var(--prac-border);
+  background-color: var(--prac-bg);
+}
+
+.section-callout--practice .section-callout__header {
+  background-color: var(--prac-badge-bg);
+  color: var(--prac-badge-text);
+}
+
+/* 行内引用徽章 [1] [2] */
+.citation-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: baseline;
+  margin: 0 0.15rem;
+  padding: 0.05rem 0.42rem;
+  min-width: 1.45rem;
+  height: 1.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #1d4ed8;
+  background-color: #dbeafe;
+  border: 1px solid #93c5fd;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+
+.citation-badge:hover {
+  background-color: #1d4ed8;
+  color: #ffffff;
+  border-color: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+}
+
+.citation-badge:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* 流式打字光标 */
+.streaming-cursor {
+  display: inline-block;
+  width: 0.45rem;
+  height: 1rem;
+  margin-left: 0.25rem;
+  vertical-align: text-bottom;
+  background-color: #2563eb;
+  border-radius: 1px;
+  animation: cursor-blink 0.9s steps(2, start) infinite;
+}
+
+@keyframes cursor-blink {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 右侧引用卡片高亮脉冲动画 */
+.citation-card {
+  transition: border-color 200ms ease, box-shadow 200ms ease, background-color 200ms ease;
+}
+
+.citation-card.is-highlighted {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  animation: citation-pulse 1.35s ease-out 1;
+}
+
+@keyframes citation-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45);
+    background-color: #eff6ff;
+  }
+  55% {
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.14);
+    background-color: #f8fafc;
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    background-color: #ffffff;
+  }
+}
+
+/* 右侧引用溯源抽屉响应式过渡 */
+.citation-drawer {
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease, width 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 1024px) {
+  .citation-drawer.is-closed {
+    width: 0 !important;
+    min-width: 0 !important;
+    border-left-width: 0 !important;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .citation-drawer.is-open {
+    width: 24rem;
+    min-width: 24rem;
+    opacity: 1;
+  }
+}
+
+@media (min-width: 1280px) {
+  .citation-drawer.is-open {
+    width: 26.5rem;
+    min-width: 26.5rem;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .citation-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(92vw, 26rem);
+    z-index: 45;
+  }
+
+  .citation-drawer.is-closed {
+    transform: translateX(100%);
+    pointer-events: none;
+  }
+
+  .citation-drawer.is-open {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+}
+
+/* 法律摘录折叠排版 */
+.legal-excerpt {
+  font-size: 0.8375rem;
+  line-height: 1.7;
+  color: #1e293b;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

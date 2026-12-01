@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>金融数据治理与数据安全合规助手</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              850: "#172033"
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-900 overflow-hidden">
+  <div id="app-shell" class="flex h-screen w-screen overflow-hidden">
+    <!-- 移动端侧边栏遮罩 -->
+    <div id="sidebar-backdrop" class="fixed inset-0 z-30 hidden bg-slate-900/40 backdrop-blur-[1px] lg:hidden" aria-hidden="true"></div>
+
+    <!-- 1. 左侧会话栏 -->
+    <aside id="session-sidebar" class="fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:static lg:translate-x-0" aria-label="会话导航栏">
+      <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white shadow-sm">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+            </svg>
+          </div>
+          <div>
+            <div class="text-sm font-semibold text-slate-900">合规咨询会话</div>
+            <div class="text-[11px] text-slate-500">本地持久化保存</div>
+          </div>
+        </div>
+        <button id="close-sidebar-btn" type="button" class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden" aria-label="关闭侧边栏">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 新建咨询按钮 -->
+      <div class="p-3">
+        <button id="new-session-btn" type="button" class="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          <span>新建咨询</span>
+        </button>
+      </div>
+
+      <!-- 历史会话列表 -->
+      <div class="flex items-center justify-between px-4 py-1.5">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">历史会话</span>
+        <button id="clear-sessions-btn" type="button" class="text-xs text-slate-400 transition hover:text-rose-600" title="清空全部会话记录">
+          清空会话
+        </button>
+      </div>
+
+      <div id="session-list" class="custom-scrollbar flex-1 space-y-1 overflow-y-auto px-2.5 pb-3" role="list">
+        <!-- 由 app.js 动态渲染 -->
+      </div>
+
+      <!-- 快捷合规示例问题 -->
+      <div class="border-t border-slate-200 bg-slate-50/80 p-3">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-600">银行/保险常见合规问题</span>
+          <span class="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">点击提问</span>
+        </div>
+        <div id="sidebar-starter-list" class="space-y-1.5">
+          <!-- 由 app.js 动态渲染 -->
+        </div>
+      </div>
+    </aside>
+
+    <!-- 主工作区（顶部栏 + 中央对话区 + 右侧引用抽屉） -->
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <!-- 2. 顶部控制栏 -->
+      <header class="z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <button id="open-sidebar-btn" type="button" class="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="打开会话栏">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+            </svg>
+          </button>
+
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="truncate text-base font-bold tracking-tight text-slate-900">金融数据治理与数据安全知识库</h1>
+              <span class="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-800">
+                银行保险业数据治理与数据安全合规助手
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 状态徽章 + 筛选器 + 目录弹窗触发 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- 实时知识库状态徽章 -->
+          <div id="kb-status-badge" class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600" title="知识库运行状态">
+            <span id="kb-status-dot" class="h-2 w-2 rounded-full bg-slate-400"></span>
+            <span id="kb-status-text">正在检测知识库...</span>
+          </div>
+
+          <!-- 文档类型过滤 doc_type -->
+          <div class="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="文档类型筛选">
+            <button type="button" data-doc-type="" class="doc-type-btn rounded-md bg-white px-2.5 py-1 text-xs font-medium text-slate-900 shadow-sm transition">全部</button>
+            <button type="button" data-doc-type="regulation" class="doc-type-btn rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:text-slate-900">仅法规</button>
+            <button type="button" data-doc-type="standard" class="doc-type-btn rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:text-slate-900">仅标准</button>
+          </div>
+
+          <!-- 发文/发布机构过滤 issuer -->
+          <div class="relative">
+            <label for="issuer-filter" class="sr-only">发文机构筛选</label>
+            <select id="issuer-filter" class="h-8 max-w-[13rem] rounded-lg border border-slate-200 bg-white px-2.5 pr-7 text-xs font-medium text-slate-700 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+              <option value="">全部发文机构</option>
+            </select>
+          </div>
+
+          <!-- 知识库目录按钮 -->
+          <button id="open-catalog-btn" type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+            <svg class="h-3.5 w-3.5 text-blue-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+            </svg>
+            <span>知识库目录</span>
+          </button>
+
+          <!-- 抽屉切换按钮（有引用时可快速呼出） -->
+          <button id="toggle-drawer-btn" type="button" class="hidden h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-medium text-blue-700 transition hover:bg-blue-100" title="打开或收起引用溯源抽屉">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+            </svg>
+            <span id="toggle-drawer-label">引用溯源</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 中央对话区 + 右侧引用溯源抽屉 容器 -->
+      <div class="relative flex min-h-0 flex-1 overflow-hidden">
+        <!-- 3. 中央对话主区 -->
+        <main class="flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-50">
+          <!-- 消息列表滚动区 -->
+          <div id="chat-scroll-container" class="custom-scrollbar flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+            <div id="chat-messages" class="mx-auto flex w-full max-w-4xl flex-col gap-5">
+              <!-- 空状态欢迎页或消息气泡由 app.js 渲染 -->
+            </div>
+          </div>
+
+          <!-- 底部输入区 -->
+          <div class="border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
+            <div class="mx-auto w-full max-w-4xl">
+              <!-- 筛选状态提示条 + 错误提示 -->
+              <div id="composer-status-row" class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span>当前检索范围：</span>
+                  <span id="active-filter-summary" class="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">全部文档 · 全部机构</span>
+                </div>
+                <div class="text-[11px] text-slate-400">Enter 发送 · Shift+Enter 换行 · 仅基于知识库条文与标准索引回答</div>
+              </div>
+
+              <div id="composer-error-banner" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">
+                <span id="composer-error-text"></span>
+                <button id="dismiss-error-btn" type="button" class="font-medium text-rose-800 hover:underline">关闭</button>
+              </div>
+
+              <form id="chat-form" class="flex items-end gap-2.5">
+                <div class="relative flex-1">
+                  <label for="chat-input" class="sr-only">输入数据治理或数据安全合规问题</label>
+                  <textarea
+                    id="chat-input"
+                    rows="2"
+                    maxlength="2000"
+                    placeholder="请输入银行业/保险业数据治理或数据安全合规问题，例如：银行开展数据分类分级有哪些法规与标准依据？"
+                    class="custom-scrollbar block w-full resize-none rounded-xl border border-slate-300 bg-slate-50/60 px-3.5 py-2.5 pr-16 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/15"
+                  ></textarea>
+                  <span id="char-counter" class="pointer-events-none absolute bottom-2 right-3 text-[11px] tabular-nums text-slate-400">0/2000</span>
+                </div>
+
+                <button id="stop-stream-btn" type="button" class="hidden h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 text-sm font-medium text-rose-700 transition hover:bg-rose-100">
+                  <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="6" y="6" width="12" height="12" rx="2" />
+                  </svg>
+                  <span>停止</span>
+                </button>
+
+                <button id="send-btn" type="submit" class="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300">
+                  <span>发送咨询</span>
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                  </svg>
+                </button>
+              </form>
+            </div>
+          </div>
+        </main>
+
+        <!-- 移动端抽屉遮罩 -->
+        <div id="drawer-backdrop" class="fixed inset-0 z-40 hidden bg-slate-900/35 lg:hidden" aria-hidden="true"></div>
+
+        <!-- 4. 右侧引用溯源抽屉 (Citation Traceability Drawer) -->
+        <aside id="citation-drawer" class="citation-drawer is-closed flex flex-col border-l border-slate-200 bg-white shadow-xl lg:shadow-none" aria-label="引用溯源抽屉">
+          <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">引用溯源面板</h2>
+              <p id="drawer-subtitle" class="text-xs text-slate-500">点击回答中的 [1]、[2] 查看条文原文与标准索引</p>
+            </div>
+            <button id="close-drawer-btn" type="button" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="关闭引用溯源抽屉">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div id="drawer-content" class="custom-scrollbar flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4">
+            <!-- 引用卡片由 app.js 渲染 -->
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 知识库目录弹窗 (KB Catalog Modal) -->
+  <div id="catalog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" role="dialog" aria-modal="true" aria-labelledby="catalog-modal-title">
+    <div class="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <!-- 弹窗头部 -->
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div>
+          <h2 id="catalog-modal-title" class="text-base font-bold text-slate-900">双层合规知识库目录</h2>
+          <p id="catalog-summary-text" class="mt-0.5 text-xs text-slate-500">Tier 1 核心监管法规全量条文 · Tier 2 金融/国家标准索引卡（不含标准全文）</p>
+        </div>
+        <button id="close-catalog-btn" type="button" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="关闭知识库目录弹窗">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Tab 切换栏 -->
+      <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-2.5">
+        <div class="flex items-center gap-2" role="tablist">
+          <button id="tab-regulations-btn" type="button" role="tab" aria-selected="true" class="catalog-tab-btn rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition">
+            Tier 1 法规全文 (<span id="tab-reg-count">0</span>)
+          </button>
+          <button id="tab-standards-btn" type="button" role="tab" aria-selected="false" class="catalog-tab-btn rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 transition hover:text-slate-900">
+            Tier 2 标准索引卡 (<span id="tab-std-count">0</span>)
+          </button>
+        </div>
+        <div class="hidden text-xs text-slate-500 sm:block">数据来源：<code class="rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px]">GET /api/kb/catalog</code></div>
+      </div>
+
+      <!-- Tab 内容区 -->
+      <div id="catalog-modal-body" class="custom-scrollbar flex-1 overflow-y-auto p-5">
+        <!-- 由 app.js 动态渲染法规表或标准索引卡列表 -->
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
