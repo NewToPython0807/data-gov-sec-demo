@@ -24,12 +24,21 @@ REQUIRED_FRONTMATTER_FIELDS = (
     "source_url",
 )
 
-_CN_NUM = r"[一二三四五六七八九十百零千\d]+"
+_CN_NUM = r"[一二三四五六七八九十百零〇千\d]+"
 _PART_LINE_RE = re.compile(rf"^(?:#{{1,4}}\s*)?(?:\*\*|__)?(第\s*{_CN_NUM}\s*编)(?:\s+(.*))?(?:\*\*|__)?$")
 _CHAPTER_LINE_RE = re.compile(rf"^(?:#{{1,4}}\s*)?(?:\*\*|__)?(第\s*{_CN_NUM}\s*章|附\s*则)(?:\s+(.*))?(?:\*\*|__)?$")
 _SECTION_LINE_RE = re.compile(rf"^(?:#{{1,4}}\s*)?(?:\*\*|__)?(第\s*{_CN_NUM}\s*节)(?:\s+(.*))?(?:\*\*|__)?$")
 _ARTICLE_LINE_RE = re.compile(rf"^(?:\*\*|__)?(第\s*{_CN_NUM}\s*条)(?:\*\*|__)?(?:\s*(.*))?$")
+_CLEANED_ARTICLE_RE = re.compile(rf"^\*\*第({_CN_NUM})条\*\*", re.MULTILINE)
+_RAW_ARTICLE_RE = re.compile(rf"^(?:#{{1,4}}\s*)?第({_CN_NUM})条(?:\s|$)", re.MULTILINE)
 _TOC_TITLE_RE = re.compile(r"^目\s*录$")
+
+_CN_DIGITS = {
+    "零": 0, "〇": 0,
+    "一": 1, "二": 2, "三": 3, "四": 4, "五": 5,
+    "六": 6, "七": 7, "八": 8, "九": 9,
+}
+_CN_UNITS = {"十": 10, "百": 100, "千": 1000}
 
 _NOISE_LINE_PATTERNS = (
     re.compile(r"^(?:分享到|扫一扫|打印本页|打印|关闭窗口|收藏本页|纠错|责任编辑|来源[:：]|发布时间[:：]|浏览次数[:：]|字体[:：]|【字体|【纠错|【责任编辑)"),
@@ -335,11 +344,105 @@ def clean_regulation_text(raw_text: str, metadata: dict[str, Any]) -> str:
     return f"{frontmatter}\n\n{body}\n"
 
 
+def _cn_to_int(text: str) -> int | None:
+    """Convert Chinese or Arabic numeral string (e.g. '八十一', '31') to int."""
+    s = re.sub(r"\s+", "", text or "")
+    if not s:
+        return None
+    if s.isdigit():
+        return int(s)
+
+    total = 0
+    current = 0
+    for ch in s:
+        if ch in _CN_DIGITS:
+            current = _CN_DIGITS[ch]
+        elif ch in _CN_UNITS:
+            unit = _CN_UNITS[ch]
+            if current == 0 and unit == 10 and total == 0:
+                current = 1
+            total += current * unit
+            current = 0
+        else:
+            return None
+    return total + current
+
+
+def check_article_continuity(markdown_text: str) -> dict[str, Any]:
+    """Verify consecutive article numbering (第一条..第N条) in regulation Markdown.
+
+    Returns a dict with ``ok``, ``count``, ``first``, ``last``, ``missing``,
+    ``duplicates``, and ``out_of_order`` keys.
+    """
+    body = _strip_frontmatter_if_present(markdown_text)
+    matches = _CLEANED_ARTICLE_RE.findall(body)
+    if not matches:
+        matches = _RAW_ARTICLE_RE.findall(body)
+
+    nums: list[int] = []
+    unparsed: list[str] = []
+    for raw_num in matches:
+        val = _cn_to_int(raw_num)
+        if val is None:
+            unparsed.append(raw_num)
+        else:
+            nums.append(val)
+
+    if not nums:
+        return {
+            "ok": False,
+            "count": 0,
+            "first": None,
+            "last": None,
+            "missing": [],
+            "duplicates": [],
+            "out_of_order": [],
+            "unparsed": unparsed,
+        }
+
+    seen: set[int] = set()
+    duplicates: list[int] = []
+    out_of_order: list[tuple[int, int]] = []
+    prev: int | None = None
+    for n in nums:
+        if n in seen and n not in duplicates:
+            duplicates.append(n)
+        seen.add(n)
+        if prev is not None and n <= prev:
+            out_of_order.append((prev, n))
+        prev = n
+
+    max_num = max(nums)
+    missing = [i for i in range(1, max_num + 1) if i not in seen]
+    ok = (
+        nums[0] == 1
+        and not missing
+        and not duplicates
+        and not out_of_order
+        and not unparsed
+    )
+    return {
+        "ok": ok,
+        "count": len(nums),
+        "first": nums[0],
+        "last": nums[-1],
+        "missing": missing,
+        "duplicates": sorted(duplicates),
+        "out_of_order": out_of_order,
+        "unparsed": unparsed,
+    }
+
+
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Clean regulation HTML/text into structured Markdown.")
     parser.add_argument("--input", required=True, help="Path to raw HTML/JSON/TXT input file.")
     parser.add_argument("--output", required=True, help="Path to output Markdown file.")
     parser.add_argument("--meta-json", help="Optional JSON file containing metadata dict.")
+    parser.add_argument(
+        "--check-continuity",
+        action="store_true",
+        help="Verify consecutive article numbering after cleaning and fail if gaps are found.",
+    )
     for field in REQUIRED_FRONTMATTER_FIELDS:
         parser.add_argument(f"--{field.replace('_', '-')}", default=None, help=f"Metadata field '{field}'.")
     return parser
@@ -373,6 +476,11 @@ def main(argv: list[str] | None = None) -> int:
         raw_text = raw_bytes.decode("utf-8", errors="replace")
 
     cleaned = clean_regulation_text(raw_text, metadata)
+    continuity = check_article_continuity(cleaned)
+    if args.check_continuity and not continuity["ok"]:
+        print(f"Article continuity check failed: {continuity}", file=sys.stderr)
+        return 1
+
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(cleaned, encoding="utf-8")

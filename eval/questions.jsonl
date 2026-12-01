@@ -1,0 +1,12 @@
+{"id": "T-01", "type": "regulation", "query": "《数据安全法》第31条对重要数据出境是怎么规定的？", "doc_id": "dsl_2021", "article_num": 31, "expect_exact": true, "anchors": ["重要数据"]}
+{"id": "T-02", "type": "regulation", "query": "《个人信息保护法》里处理个人信息需要哪些合法性基础？", "doc_id": "pipl_2021", "anchors": ["同意"]}
+{"id": "T-03", "type": "regulation", "query": "《网络安全法》对网络运营者的网络安全等级保护义务怎么要求？", "doc_id": "csl_2025", "anchors": ["等级保护"]}
+{"id": "T-04", "type": "regulation", "query": "《网络数据安全管理条例》对重要数据是怎么识别和管理的？", "doc_id": "ndsr_2024", "anchors": ["重要数据"]}
+{"id": "T-05", "type": "regulation", "query": "《银行业金融机构数据治理指引》里董事会对数据治理承担什么职责？", "doc_id": "cbirc_dg_2018", "anchors": ["董事会"]}
+{"id": "T-06", "type": "regulation", "query": "《银行保险机构数据安全管理办法》对数据分类分级有哪些要求？", "doc_id": "nfra_ds_2024", "anchors": ["分类分级"]}
+{"id": "T-07", "type": "regulation", "query": "《中国人民银行金融消费者权益保护实施办法》对消费者金融信息保护有什么要求？", "doc_id": "pbc_consumer_2020", "anchors": ["金融信息"]}
+{"id": "T-08", "type": "standard", "query": "金融数据安全分级有哪些行业标准可以参考？", "expect_standard_no": "JR/T 0197-2020"}
+{"id": "T-09", "type": "standard", "query": "DCMM 是哪个国家标准？", "expect_standard_no": "GB/T 36073-2018"}
+{"id": "T-10", "type": "standard", "query": "跨行业数据分类分级规则有哪些国家标准？", "expect_standard_no": "GB/T 43697-2024"}
+{"id": "T-11", "type": "out_of_scope", "query": "《商业银行法》第40条是怎么规定的？", "expect_out_of_scope": true}
+{"id": "T-12", "type": "out_of_scope", "query": "《证券法》对信息披露义务有哪些要求？", "expect_out_of_scope": true}

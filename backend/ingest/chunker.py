@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import yaml
 
 from backend.models import ChunkPayload
+from backend.textutil import cn_to_int, content_hash16
+
+logger = logging.getLogger(__name__)
 
 MAX_CHUNK_CHARS = 800
 
@@ -245,16 +249,24 @@ def chunk_regulation_text(metadata: dict[str, str], body: str) -> list[ChunkPayl
         raise ValueError(f"{doc_id}: no articles (第X条) found in regulation body")
 
     chunks: list[ChunkPayload] = []
+    url_verified_raw = metadata.get("url_verified", True)
+    url_verified = (
+        url_verified_raw.lower() != "false"
+        if isinstance(url_verified_raw, str)
+        else bool(url_verified_raw)
+    )
     for seq, (part, chapter, section, article_no, lines_buf) in enumerate(articles, start=1):
         raw_excerpt = "\n".join(lines_buf).strip()
         if not raw_excerpt:
             raw_excerpt = article_no
+        article_num = cn_to_int(article_no) or 0
         base_breadcrumb = _build_breadcrumb(doc_name, part, chapter, section, article_no)
         excerpts = _split_article_excerpt(raw_excerpt, max_chars=MAX_CHUNK_CHARS)
 
         if len(excerpts) == 1:
             chunk_id = f"{doc_id}::art_{seq:04d}"
             breadcrumb = base_breadcrumb
+            full_text = f"{breadcrumb}\n{excerpts[0]}"
             chunks.append(
                 ChunkPayload(
                     chunk_id=chunk_id,
@@ -269,18 +281,22 @@ def chunk_regulation_text(metadata: dict[str, str], body: str) -> list[ChunkPayl
                     status=metadata["status"],
                     breadcrumb=breadcrumb,
                     article_no=article_no,
-                    text=f"{breadcrumb}\n{excerpts[0]}",
+                    text=full_text,
                     raw_excerpt=excerpts[0],
                     standard_no="",
                     official_url="",
                     source_url=metadata["source_url"],
                     keywords=[],
+                    article_num=article_num,
+                    url_verified=url_verified,
+                    text_hash=content_hash16(full_text),
                 )
             )
         else:
             for part_idx, excerpt_part in enumerate(excerpts, start=1):
                 chunk_id = f"{doc_id}::art_{seq:04d}_p{part_idx}"
                 breadcrumb = f"{base_breadcrumb}（第{part_idx}段）"
+                full_text = f"{breadcrumb}\n{excerpt_part}"
                 chunks.append(
                     ChunkPayload(
                         chunk_id=chunk_id,
@@ -295,12 +311,15 @@ def chunk_regulation_text(metadata: dict[str, str], body: str) -> list[ChunkPayl
                         status=metadata["status"],
                         breadcrumb=breadcrumb,
                         article_no=article_no,
-                        text=f"{breadcrumb}\n{excerpt_part}",
+                        text=full_text,
                         raw_excerpt=excerpt_part,
                         standard_no="",
                         official_url="",
                         source_url=metadata["source_url"],
                         keywords=[],
+                        article_num=article_num,
+                        url_verified=url_verified,
+                        text_hash=content_hash16(full_text),
                     )
                 )
 
@@ -347,6 +366,7 @@ def chunk_standards_file(path: Path) -> list[ChunkPayload]:
         summary = str(item["summary"]).strip()
         keywords = [str(k).strip() for k in item.get("keywords", []) if str(k).strip()]
         official_url = str(item["official_url"]).strip()
+        url_verified = bool(item.get("url_verified", True))
 
         is_national = standard_no.upper().startswith("GB")
         category = "国家标准" if is_national else "金融行业标准"
@@ -380,6 +400,41 @@ def chunk_standards_file(path: Path) -> list[ChunkPayload]:
                 official_url=official_url,
                 source_url="",
                 keywords=keywords,
+                article_num=0,
+                url_verified=url_verified,
+                text_hash=content_hash16(text),
             )
         )
     return chunks
+
+
+def check_article_continuity(chunks: Sequence[ChunkPayload]) -> list[str]:
+    """Check regulation chunks per doc_id for missing/non-consecutive article numbers, logging warnings."""
+    articles_by_doc: dict[str, set[int]] = {}
+    for chunk in chunks:
+        if chunk.doc_type != "regulation":
+            continue
+        art_num = chunk.article_num or (cn_to_int(chunk.article_no) or 0)
+        if art_num > 0:
+            articles_by_doc.setdefault(chunk.doc_id, set()).add(art_num)
+
+    warnings_list: list[str] = []
+    for doc_id, num_set in sorted(articles_by_doc.items()):
+        nums = sorted(num_set)
+        if not nums:
+            continue
+        if nums[0] != 1:
+            msg = f"{doc_id}: article numbering starts at {nums[0]} instead of 1"
+            logger.warning(msg)
+            warnings_list.append(msg)
+        for prev, curr in zip(nums, nums[1:]):
+            if curr != prev + 1:
+                missing_range = (
+                    str(prev + 1)
+                    if curr == prev + 2
+                    else f"{prev + 1}-{curr - 1}"
+                )
+                msg = f"{doc_id}: article continuity gap between {prev} and {curr} (missing {missing_range})"
+                logger.warning(msg)
+                warnings_list.append(msg)
+    return warnings_list

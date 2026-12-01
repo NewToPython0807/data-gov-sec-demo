@@ -358,3 +358,10 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* 检索参数滑块 */
+.param-slider {
+  height: 0.375rem;
+  cursor: pointer;
+  border-radius: 9999px;
+}

@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "standards": [
     {
       "standard_id": "jrt_0197_2020",
@@ -20,7 +20,8 @@
         "银行保险",
         "敏感度"
       ],
-      "official_url": "https://www.cfstc.org/bzgk/gk"
+      "official_url": "https://www.cfstc.org/bzgk/gk",
+      "url_verified": false
     },
     {
       "standard_id": "jrt_0223_2021",
@@ -41,7 +42,8 @@
         "访问控制",
         "安全保障"
       ],
-      "official_url": "https://www.cfstc.org/bzgk/gk"
+      "official_url": "https://www.cfstc.org/bzgk/gk",
+      "url_verified": false
     },
     {
       "standard_id": "jrt_0171_2020",
@@ -62,7 +64,8 @@
         "隐私保护",
         "技术规范"
       ],
-      "official_url": "https://www.cfstc.org/bzgk/gk"
+      "official_url": "https://www.cfstc.org/bzgk/gk",
+      "url_verified": false
     },
     {
       "standard_id": "jrt_0218_2021",
@@ -83,7 +86,8 @@
         "数据质量",
         "数据生存周期"
       ],
-      "official_url": "https://www.cfstc.org/bzgk/gk"
+      "official_url": "https://www.cfstc.org/bzgk/gk",
+      "url_verified": false
     },
     {
       "standard_id": "gbt_35273_2020",
@@ -104,7 +108,52 @@
         "注销账户",
         "敏感个人信息"
       ],
-      "official_url": "https://openstd.samr.gov.cn/bzgk/gb/newGbInfo?hcno=4568F276E0F8346EB0FBA097AA0CE05E"
+      "official_url": "https://openstd.samr.gov.cn/bzgk/gb/newGbInfo?hcno=4568F276E0F8346EB0FBA097AA0CE05E",
+      "url_verified": true
+    },
+    {
+      "standard_id": "gbt_36073_2018",
+      "standard_no": "GB/T 36073-2018",
+      "name": "数据管理能力成熟度评估模型（DCMM）",
+      "issuer": "国家市场监督管理总局、国家标准化管理委员会",
+      "publish_date": "2018-03-15",
+      "implement_date": "2018-10-01",
+      "status": "现行有效",
+      "scope": "本标准规定了数据管理能力成熟度评估模型及成熟度等级，适用于组织和机构对数据管理能力进行评估，也可为相关行业或第三方评估机构开展数据管理能力成熟度评价提供参考。",
+      "summary": "该国家标准简称DCMM，是我国首个数据管理领域正式发布的国家标准，旨在帮助组织量化评估并持续提升数据管理与数据治理能力。标准围绕数据战略、数据治理、数据架构、数据应用、数据安全、数据质量、数据标准和数据生存周期八大核心能力域，细化了二十八个能力项，并将组织的数据管理能力成熟度由低到高划分为初始级、受管理级、稳健级、量化管理级和优化级五个等级。该标准与金融行业《金融业数据能力建设指引》（JR/T 0218-2021）在能力域框架上高度呼应，是银行、保险、证券等机构推进数据治理体系化建设与评估的重要标准依据。",
+      "keywords": [
+        "DCMM",
+        "数据管理能力",
+        "成熟度评估",
+        "八大能力域",
+        "数据治理",
+        "数据战略",
+        "国家标准"
+      ],
+      "official_url": "https://openstd.samr.gov.cn/bzgk/gb/index",
+      "url_verified": false
+    },
+    {
+      "standard_id": "gbt_43697_2024",
+      "standard_no": "GB/T 43697-2024",
+      "name": "数据安全技术 数据分类分级规则",
+      "issuer": "国家市场监督管理总局、国家标准化管理委员会",
+      "publish_date": "2024-03-15",
+      "implement_date": "2024-10-01",
+      "status": "现行有效",
+      "scope": "本标准规定了数据分类分级的原则、框架、方法和流程，给出了重要数据识别指南，适用于行业领域主管（监管）部门、各地区各部门以及各类数据处理者开展数据分类分级工作。",
+      "summary": "该国家标准依据《中华人民共和国数据安全法》关于建立数据分类分级保护制度的要求制定，确立了跨行业通用的数据分类分级技术框架与实施流程。标准提出先分类后分级的协同方法，支持按行业领域和业务属性进行数据分类，并结合数据一旦遭到泄露、篡改、破坏或非法获取利用对国家安全、经济运行、社会秩序、公共利益以及组织和个人合法权益的影响程度，将数据由高到低划分为核心数据、重要数据和一般数据三个级别，同时提供了重要数据识别因素与分级判定参考，可与金融业JR/T 0197-2020等行业分类分级标准衔接实施。",
+      "keywords": [
+        "数据分类分级",
+        "核心数据",
+        "重要数据识别",
+        "一般数据",
+        "数据安全法",
+        "行业标准衔接",
+        "国家标准"
+      ],
+      "official_url": "https://openstd.samr.gov.cn/bzgk/gb/index",
+      "url_verified": false
     }
   ]
 }

@@ -21,6 +21,28 @@ class EmbeddingError(RuntimeError):
     """Raised when embedding generation fails or configuration is invalid."""
 
 
+def _validate_vectors(
+    vectors: Sequence[Sequence[float]],
+    dim: int,
+    model: str,
+) -> list[list[float]]:
+    """Verify every vector matches expected dimension and contains only finite floats."""
+    validated: list[list[float]] = []
+    for raw_vec in vectors:
+        vec = [float(x) for x in raw_vec]
+        if len(vec) != dim:
+            raise EmbeddingError(
+                f"Embedding dimension mismatch: expected {dim}, got {len(vec)} "
+                f"for model {model}"
+            )
+        if not all(math.isfinite(x) for x in vec):
+            raise EmbeddingError(
+                f"Embedding vector contains non-finite value (NaN/Inf) for model {model}"
+            )
+        validated.append(vec)
+    return validated
+
+
 def _is_local_fastembed(cfg: Settings) -> bool:
     """Return True when configuration selects local ONNX embedding via fastembed."""
     base_url = (cfg.EMBEDDING_BASE_URL or "").strip().lower()
@@ -238,10 +260,12 @@ def embed_texts(
 
     if mock:
         seeds = keys if keys is not None else texts
-        return [mock_embed(seed, dim) for seed in seeds]
+        vectors = [mock_embed(seed, dim) for seed in seeds]
+        return _validate_vectors(vectors, dim, "mock-sha256")
 
     if _is_local_fastembed(cfg):
-        return _embed_local_fastembed(texts, cfg, is_query=False, batch_size=batch_size)
+        vectors = _embed_local_fastembed(texts, cfg, is_query=False, batch_size=batch_size)
+        return _validate_vectors(vectors, dim, cfg.EMBEDDING_MODEL)
 
     api_key = (cfg.EMBEDDING_API_KEY or "").strip()
     if api_key in PLACEHOLDER_KEYS:
@@ -250,7 +274,10 @@ def embed_texts(
         )
 
     if _is_dashscope_multimodal(cfg):
-        return _embed_dashscope_multimodal(texts, cfg, api_key, batch_size=min(batch_size, 10))
+        vectors = _embed_dashscope_multimodal(
+            texts, cfg, api_key, batch_size=min(batch_size, 10)
+        )
+        return _validate_vectors(vectors, dim, cfg.EMBEDDING_MODEL)
 
     client = OpenAI(
         api_key=api_key,
@@ -266,18 +293,12 @@ def embed_texts(
             sorted_data = sorted(resp.data, key=lambda item: item.index)
             for item in sorted_data:
                 vec = list(item.embedding)
-                if len(vec) != dim:
-                    raise EmbeddingError(
-                        f"Embedding dimension mismatch: expected {dim}, got {len(vec)} "
-                        f"for model {cfg.EMBEDDING_MODEL}"
-                    )
                 vectors.append(vec)
+        return _validate_vectors(vectors, dim, cfg.EMBEDDING_MODEL)
     except EmbeddingError:
         raise
     except Exception as exc:
         raise EmbeddingError(f"调用 Embedding API 失败: {exc}") from exc
-
-    return vectors
 
 
 def embed_query(
@@ -289,5 +310,6 @@ def embed_query(
     """Embed a single search query."""
     cfg = settings or get_settings()
     if not mock and _is_local_fastembed(cfg):
-        return _embed_local_fastembed([query], cfg, is_query=True)[0]
+        vectors = _embed_local_fastembed([query], cfg, is_query=True)
+        return _validate_vectors(vectors, cfg.EMBEDDING_DIM, cfg.EMBEDDING_MODEL)[0]
     return embed_texts([query], keys=[query], mock=mock, settings=cfg)[0]

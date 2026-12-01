@@ -5,23 +5,25 @@
   const STORAGE_KEY = "fin_dg_sessions_v1";
   const MAX_QUERY_LEN = 2000;
   const MAX_HISTORY_MESSAGES = 20;
+  const DEFAULT_TOP_K = 8;
+  const DEFAULT_MIN_COSINE = 0.25;
 
   const STARTER_QUESTIONS = [
     {
+      label: "精确法条定位",
+      query: "《数据安全法》第31条对重要数据出境是怎么规定的？"
+    },
+    {
+      label: "网络安全法等保要求",
+      query: "《网络安全法》对网络运营者的网络安全等级保护义务怎么要求？"
+    },
+    {
+      label: "DCMM 国家标准",
+      query: "DCMM 是哪个国家标准？包含哪些能力域？"
+    },
+    {
       label: "银行数据分类分级",
-      query: "银行业机构开展数据分类分级有哪些法规和标准依据？"
-    },
-    {
-      label: "重要数据识别与出境",
-      query: "银行保险机构如何识别重要数据？重要数据出境前需要履行哪些安全评估程序？"
-    },
-    {
-      label: "个人金融信息委托处理",
-      query: "银行业金融机构委托第三方处理个人金融信息有哪些监管要求与技术规范？"
-    },
-    {
-      label: "银保数据安全组织架构",
-      query: "《银行保险机构数据安全管理办法》对数据安全组织架构与归口管理部门有哪些要求？"
+      query: "银行保险机构开展数据分类分级有哪些法规和标准依据？"
     }
   ];
 
@@ -39,6 +41,11 @@
     filters: {
       docType: "",
       issuer: ""
+    },
+    retrievalParams: {
+      topK: DEFAULT_TOP_K,
+      minCosine: DEFAULT_MIN_COSINE,
+      isOpen: false
     },
     drawer: {
       isOpen: false,
@@ -75,6 +82,15 @@
       "kb-status-dot",
       "kb-status-text",
       "issuer-filter",
+      "retrieval-params-wrapper",
+      "retrieval-params-btn",
+      "retrieval-params-badge",
+      "retrieval-params-panel",
+      "reset-params-btn",
+      "param-top-k",
+      "param-top-k-val",
+      "param-min-cosine",
+      "param-min-cosine-val",
       "open-catalog-btn",
       "toggle-drawer-btn",
       "toggle-drawer-label",
@@ -496,6 +512,10 @@
 
     renderHealthBadge();
     populateIssuerDropdown();
+    const activeSession = getActiveSession();
+    if (activeSession && activeSession.messages.length === 0) {
+      renderChat(false);
+    }
     if (state.catalogModal.isOpen) {
       renderCatalogModalBody();
     }
@@ -563,8 +583,10 @@
         ? "仅标准"
         : "全部文档";
     const issuerLabel = state.filters.issuer || "全部机构";
+    const topK = state.retrievalParams.topK;
+    const minCosineStr = state.retrievalParams.minCosine.toFixed(2);
     if (els["active-filter-summary"]) {
-      els["active-filter-summary"].textContent = `${typeLabel} · ${issuerLabel}`;
+      els["active-filter-summary"].textContent = `${typeLabel} · ${issuerLabel} · Top-K ${topK} · 阈值 ${minCosineStr}`;
     }
 
     document.querySelectorAll(".doc-type-btn").forEach((btn) => {
@@ -574,6 +596,39 @@
         ? "doc-type-btn rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 shadow-sm transition"
         : "doc-type-btn rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:text-slate-900";
     });
+  }
+
+  function updateRetrievalParamsUi() {
+    const { topK, minCosine, isOpen } = state.retrievalParams;
+    if (els["param-top-k"]) els["param-top-k"].value = String(topK);
+    if (els["param-top-k-val"]) els["param-top-k-val"].textContent = String(topK);
+    if (els["param-min-cosine"]) els["param-min-cosine"].value = minCosine.toFixed(2);
+    if (els["param-min-cosine-val"]) els["param-min-cosine-val"].textContent = minCosine.toFixed(2);
+    if (els["retrieval-params-badge"]) els["retrieval-params-badge"].textContent = `K=${topK}`;
+    if (els["retrieval-params-btn"]) {
+      els["retrieval-params-btn"].setAttribute("aria-expanded", String(isOpen));
+    }
+    if (els["retrieval-params-panel"]) {
+      els["retrieval-params-panel"].classList.toggle("hidden", !isOpen);
+    }
+    updateFilterSummary();
+  }
+
+  function setRetrievalParamsPanelOpen(isOpen) {
+    state.retrievalParams.isOpen = Boolean(isOpen);
+    if (els["retrieval-params-btn"]) {
+      els["retrieval-params-btn"].setAttribute("aria-expanded", String(state.retrievalParams.isOpen));
+    }
+    if (els["retrieval-params-panel"]) {
+      els["retrieval-params-panel"].classList.toggle("hidden", !state.retrievalParams.isOpen);
+    }
+  }
+
+  function renderUrlVerificationBadge(urlVerified) {
+    if (urlVerified === false) {
+      return '<span class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">链接待复核</span>';
+    }
+    return '<span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">官方直达</span>';
   }
 
   // ---------- 渲染侧边栏会话与快捷问题 ----------
@@ -630,6 +685,8 @@
   // ---------- 渲染中央对话区 ----------
 
   function renderEmptyWelcome() {
+    const regCount = state.catalog.counts?.regulations || state.catalog.regulations.length || 9;
+    const stdCount = state.catalog.counts?.standards || state.catalog.standards.length || 7;
     const starterCards = STARTER_QUESTIONS.map(
       (item, idx) => `
         <button type="button" data-action="ask-starter" data-starter-index="${idx}" class="flex flex-col items-start rounded-xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/40">
@@ -645,8 +702,8 @@
       <div class="my-auto py-6">
         <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 ring-1 ring-teal-200">Tier 1 · 7 部核心法规全量条文</span>
-            <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-200">Tier 2 · 5 项金融/国标索引卡</span>
+            <span class="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 ring-1 ring-teal-200">Tier 1 · ${regCount} 部核心法规全量条文</span>
+            <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-200">Tier 2 · ${stdCount} 项金融/国标索引卡</span>
           </div>
           <h2 class="mt-3 text-lg font-bold text-slate-900">金融数据治理与数据安全合规问答</h2>
           <p class="mt-1.5 text-sm leading-relaxed text-slate-600">
@@ -681,6 +738,8 @@
     const citations = Array.isArray(msg.citations) ? msg.citations : [];
     const citationCount = citations.length;
     const showRewrite = Boolean(msg.wasRewritten && msg.rewrittenQuery);
+    const hasRewriteFallback =
+      msg.fallbackReason === "rewritten_worse" || msg.fallbackReason === "rewritten_invalid";
 
     const rewriteBannerHtml = showRewrite
       ? `
@@ -692,6 +751,12 @@
             ${escapeHtml(msg.rewrittenQuery)}
           </div>
         </details>
+      `
+      : hasRewriteFallback
+      ? `
+        <div class="mb-2.5 inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
+          <span>已自动回退使用原问句检索</span>
+        </div>
       `
       : "";
 
@@ -731,6 +796,45 @@
         ? `<span class="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">知识库未命中直接依据</span>`
         : "";
 
+    const degradedBadge =
+      !isThisStreaming && msg.degradedLlm === true && !msg.error
+        ? `<span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">降级模式</span>`
+        : "";
+
+    const needHumanBannerHtml =
+      !isThisStreaming && msg.needHuman === true && msg.hasCoverage === true
+        ? `
+          <div class="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900" role="status">
+            <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+            </svg>
+            <div class="leading-relaxed">检索置信度偏低（或处于降级模式），建议结合原始法规文本或人工合规复核。</div>
+          </div>
+        `
+        : "";
+
+    const invalidCitations = Array.isArray(msg.invalidCitationsRemoved)
+      ? msg.invalidCitationsRemoved.filter(Boolean)
+      : [];
+    const auditWarningHtml =
+      !isThisStreaming && invalidCitations.length > 0
+        ? `
+          <div class="mt-2.5 rounded-lg border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-800" role="status">
+            <span class="font-semibold">引用核验提示：</span>以下生成文本提及的条文未在本次检索原文中命中，请注意人工核对：
+            <span class="mt-1 inline-flex flex-wrap gap-1.5">
+              ${invalidCitations
+                .map(
+                  (ref) =>
+                    `<code class="rounded bg-white px-1.5 py-0.5 text-[11px] font-medium text-rose-900 ring-1 ring-rose-200">${escapeHtml(
+                      ref
+                    )}</code>`
+                )
+                .join("")}
+            </span>
+          </div>
+        `
+        : "";
+
     return `
       <div class="flex items-start gap-3" data-message-id="${escapeHtml(msg.id)}">
         <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-blue-700 shadow-sm">
@@ -740,9 +844,10 @@
         </div>
         <div class="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-slate-200 bg-white p-4 shadow-sm">
           <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-semibold text-slate-800">金融合规助手</span>
               ${noCoverageBadge}
+              ${degradedBadge}
             </div>
             <div class="flex items-center gap-2">
               ${citationsBtnHtml}
@@ -753,6 +858,8 @@
           <div class="compliance-markdown">
             ${bodyHtml}${cursorHtml}
           </div>
+          ${needHumanBannerHtml}
+          ${auditWarningHtml}
         </div>
       </div>
     `;
@@ -887,6 +994,14 @@
     const highlightCls = isHighlighted ? "is-highlighted" : "";
     const idxNum = Number(c.index);
     const scoreStr = typeof c.score === "number" ? c.score.toFixed(4) : "";
+    const cosineTitle =
+      typeof c.cosine_score === "number" && c.cosine_score > 0
+        ? ` title="语义相似度 ${c.cosine_score.toFixed(3)}"`
+        : "";
+    const exactMatchBadge =
+      c.exact_match === true
+        ? `<span class="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">精确命中</span>`
+        : "";
 
     if (c.doc_type === "standard") {
       const keywordsHtml =
@@ -902,13 +1017,17 @@
           : "";
 
       const safeOfficialUrl = sanitizeHttpUrl(c.official_url);
+      const urlVerifyBadge = renderUrlVerificationBadge(c.url_verified);
       const linkHtml = safeOfficialUrl
-        ? `<a href="${escapeHtml(
-            safeOfficialUrl
-          )}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100">
-            <span>前往官方标准页面</span>
-            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>
-          </a>`
+        ? `<div class="mt-3 flex flex-wrap items-center gap-2">
+            <a href="${escapeHtml(
+              safeOfficialUrl
+            )}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100">
+              <span>前往官方标准页面</span>
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>
+            </a>
+            ${urlVerifyBadge}
+          </div>`
         : "";
 
       return `
@@ -917,8 +1036,9 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="inline-flex h-5 min-w-[1.4rem] items-center justify-center rounded bg-blue-700 px-1.5 text-[11px] font-bold tabular-nums text-white">[${idxNum}]</span>
               <span class="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">标准索引卡</span>
+              ${exactMatchBadge}
             </div>
-            ${scoreStr ? `<span class="text-[11px] tabular-nums text-slate-400">RRF ${scoreStr}</span>` : ""}
+            ${scoreStr ? `<span class="text-[11px] tabular-nums text-slate-400"${cosineTitle}>RRF ${scoreStr}</span>` : ""}
           </div>
 
           <div class="mt-2.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">
@@ -976,8 +1096,9 @@
                 ? `<span class="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">${escapeHtml(c.article_no)}</span>`
                 : ""
             }
+            ${exactMatchBadge}
           </div>
-          ${scoreStr ? `<span class="text-[11px] tabular-nums text-slate-400">RRF ${scoreStr}</span>` : ""}
+          ${scoreStr ? `<span class="text-[11px] tabular-nums text-slate-400"${cosineTitle}>RRF ${scoreStr}</span>` : ""}
         </div>
 
         <h3 class="mt-2 text-sm font-bold leading-snug text-slate-900">《${escapeHtml(c.doc_name || "")}》</h3>
@@ -1188,9 +1309,12 @@
                   </div>
                   ${
                     safeUrl
-                      ? `<a href="${escapeHtml(
-                          safeUrl
-                        )}" target="_blank" rel="noopener noreferrer" class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100">官方页面</a>`
+                      ? `<div class="flex flex-wrap items-center gap-1.5">
+                          <a href="${escapeHtml(
+                            safeUrl
+                          )}" target="_blank" rel="noopener noreferrer" class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100">官方页面</a>
+                          ${renderUrlVerificationBadge(s.url_verified)}
+                        </div>`
                       : ""
                   }
                 </div>
@@ -1317,7 +1441,12 @@
       rewrittenQuery: null,
       originalQuery: query,
       wasRewritten: false,
+      fallbackReason: "",
       hasCoverage: null,
+      confidence: null,
+      needHuman: false,
+      invalidCitationsRemoved: [],
+      degradedLlm: false,
       error: null,
       createdAt: new Date().toISOString()
     };
@@ -1351,7 +1480,9 @@
           filters: {
             doc_type: state.filters.docType || null,
             issuer: state.filters.issuer || null
-          }
+          },
+          top_k: state.retrievalParams.topK,
+          min_cosine: state.retrievalParams.minCosine
         }),
         signal: controller.signal
       });
@@ -1386,6 +1517,7 @@
           assistantMsg.originalQuery = data.original_query || query;
           assistantMsg.wasRewritten = Boolean(data.was_rewritten);
           assistantMsg.rewrittenQuery = data.was_rewritten ? data.rewritten_query || null : null;
+          assistantMsg.fallbackReason = typeof data.fallback_reason === "string" ? data.fallback_reason : "";
           scheduleStreamingDomUpdate(assistantMsg.id);
         } else if (eventName === "citations") {
           assistantMsg.citations = Array.isArray(data.citations) ? data.citations : [];
@@ -1395,6 +1527,13 @@
           scheduleStreamingDomUpdate(assistantMsg.id);
         } else if (eventName === "done") {
           assistantMsg.hasCoverage = typeof data.has_coverage === "boolean" ? data.has_coverage : null;
+          assistantMsg.confidence = typeof data.confidence === "number" ? data.confidence : null;
+          assistantMsg.needHuman = Boolean(data.need_human);
+          assistantMsg.invalidCitationsRemoved = Array.isArray(data.invalid_citations_removed)
+            ? data.invalid_citations_removed
+            : [];
+          assistantMsg.degradedLlm = Boolean(data.degraded_llm);
+          scheduleStreamingDomUpdate(assistantMsg.id);
         } else if (eventName === "error") {
           const codePrefix = data.code ? `[${data.code}] ` : "";
           assistantMsg.error = `${codePrefix}${data.message || "流式生成发生错误"}`;
@@ -1543,6 +1682,40 @@
       updateFilterSummary();
     });
 
+    // 检索参数折叠面板
+    els["retrieval-params-btn"]?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setRetrievalParamsPanelOpen(!state.retrievalParams.isOpen);
+    });
+
+    els["param-top-k"]?.addEventListener("input", (e) => {
+      const raw = Number.parseInt(e.target.value, 10);
+      const clamped = Number.isFinite(raw) ? Math.min(12, Math.max(3, raw)) : DEFAULT_TOP_K;
+      state.retrievalParams.topK = clamped;
+      updateRetrievalParamsUi();
+    });
+
+    els["param-min-cosine"]?.addEventListener("input", (e) => {
+      const raw = Number.parseFloat(e.target.value);
+      const clamped = Number.isFinite(raw) ? Math.min(0.6, Math.max(0.2, Math.round(raw * 100) / 100)) : DEFAULT_MIN_COSINE;
+      state.retrievalParams.minCosine = clamped;
+      updateRetrievalParamsUi();
+    });
+
+    els["reset-params-btn"]?.addEventListener("click", () => {
+      state.retrievalParams.topK = DEFAULT_TOP_K;
+      state.retrievalParams.minCosine = DEFAULT_MIN_COSINE;
+      updateRetrievalParamsUi();
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!state.retrievalParams.isOpen) return;
+      const wrapper = els["retrieval-params-wrapper"];
+      if (wrapper && !wrapper.contains(e.target)) {
+        setRetrievalParamsPanelOpen(false);
+      }
+    });
+
     // 抽屉控制
     els["close-drawer-btn"]?.addEventListener("click", closeDrawer);
     els["drawer-backdrop"]?.addEventListener("click", closeDrawer);
@@ -1575,10 +1748,12 @@
     els["tab-regulations-btn"]?.addEventListener("click", () => setCatalogTab("regulations"));
     els["tab-standards-btn"]?.addEventListener("click", () => setCatalogTab("standards"));
 
-    // Escape 键关闭弹窗/抽屉
+    // Escape 键关闭弹窗/抽屉/参数面板
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        if (state.catalogModal.isOpen) {
+        if (state.retrievalParams.isOpen) {
+          setRetrievalParamsPanelOpen(false);
+        } else if (state.catalogModal.isOpen) {
           closeCatalogModal();
         } else if (state.drawer.isOpen) {
           closeDrawer();
@@ -1637,7 +1812,7 @@
     renderStarterLists();
     renderSessions();
     renderChat(true);
-    updateFilterSummary();
+    updateRetrievalParamsUi();
     updateCharCounter();
     bindEvents();
     initMetadata();

@@ -15,7 +15,7 @@ PROJECT_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from clean_regulation import clean_regulation_text  # noqa: E402
+from clean_regulation import check_article_continuity, clean_regulation_text  # noqa: E402
 
 REGULATIONS: list[dict[str, Any]] = [
     {
@@ -85,7 +85,7 @@ REGULATIONS: list[dict[str, Any]] = [
             "domain": "银行保险",
             "category": "部门规章",
             "effective_date": "2024-12-27",
-            "status": "现行有效",
+            "status": "现行有效（同时废止银保监办发〔2022〕118号）",
             "source_url": "https://www.nfra.gov.cn/cn/view/pages/governmentDetail.html?docId=1192311&itemId=861&generaltype=1",
         },
         "fetch_urls": [
@@ -146,6 +146,42 @@ REGULATIONS: list[dict[str, Any]] = [
         "fetch_urls": [
             "https://www.cac.gov.cn/2024-03/22/c_1712776611775634.htm",
             "https://xinwen.bjd.com.cn/content/s65fd7696e4b01e989cf15e9f.html?innerId=1",
+        ],
+    },
+    {
+        "filename": "08_cybersecurity_law_2025.md",
+        "raw_ext": ".html",
+        "metadata": {
+            "doc_id": "csl_2025",
+            "doc_name": "中华人民共和国网络安全法（2025年修正）",
+            "doc_number": "中华人民共和国主席令第六十一号（修改决定）",
+            "issuer": "全国人大",
+            "domain": "通用/金融",
+            "category": "法律",
+            "effective_date": "2026-01-01",
+            "status": "现行有效（2025年修正版）",
+            "source_url": "https://www.cac.gov.cn/2025-12/29/c_1768735112911946.htm",
+        },
+        "fetch_urls": [
+            "https://www.cac.gov.cn/2025-12/29/c_1768735112911946.htm",
+        ],
+    },
+    {
+        "filename": "09_pboc_consumer_protection.md",
+        "raw_ext": ".html",
+        "metadata": {
+            "doc_id": "pbc_consumer_2020",
+            "doc_name": "中国人民银行金融消费者权益保护实施办法",
+            "doc_number": "中国人民银行令〔2020〕第5号",
+            "issuer": "中国人民银行",
+            "domain": "金融业",
+            "category": "部门规章",
+            "effective_date": "2020-11-01",
+            "status": "现行有效",
+            "source_url": "https://www.gov.cn/gongbao/content/2020/content_5567753.htm",
+        },
+        "fetch_urls": [
+            "https://www.gov.cn/gongbao/content/2020/content_5567753.htm",
         ],
     },
 ]
@@ -228,12 +264,18 @@ def process_regulation(
         return False, f"{doc_id}: failed to fetch online and no local file in {raw_dir}"
 
     cleaned_md = clean_regulation_text(raw_text, meta)
+    continuity = check_article_continuity(cleaned_md)
     out_path = out_dir / spec["filename"]
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(cleaned_md, encoding="utf-8")
 
     article_count = len(re.findall(r"^\*\*第[^\n*]+条\*\*", cleaned_md, re.MULTILINE))
-    return True, f"{doc_id} -> {out_path.name} ({article_count} articles, from {origin})"
+    if not continuity["ok"]:
+        print(
+            f"  [warn] {doc_id}: article continuity issue: {continuity}",
+            file=sys.stderr,
+        )
+    return True, f"{doc_id} -> {out_path.name} ({article_count} articles, continuity_ok={continuity['ok']}, from {origin})"
 
 
 def main(argv: list[str] | None = None) -> int:

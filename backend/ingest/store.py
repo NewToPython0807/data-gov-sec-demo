@@ -3,35 +3,21 @@
 from __future__ import annotations
 
 import pickle
-import re
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 
-import jieba
 from qdrant_client import QdrantClient, models
 from qdrant_client.models import Distance, PointIdsList, PointStruct, VectorParams
 from rank_bm25 import BM25Okapi
 
 from backend.models import ChunkPayload
+from backend.textutil import STOPWORDS, tokenize_legal_zh
 
 COLLECTION_NAME = "fin_data_gov_kb"
 BM25_FILENAME = "bm25_index.pkl"
 MANIFEST_FILENAME = "manifest.json"
-
-_PUNCT_ONLY_RE = re.compile(r"^[\W_]+$", re.UNICODE)
-
-STOPWORDS = frozenset(
-    {
-        "的", "了", "呢", "吗", "啊", "吧", "呀", "着", "过", "地", "得",
-        "和", "与", "及", "或", "而", "并", "在", "是", "有", "对", "为",
-        "等", "中", "之", "也", "都", "就", "很", "太", "更", "我", "你",
-        "他", "她", "它", "我们", "你们", "这", "那", "哪", "什么", "怎么",
-        "怎样", "如何", "为何", "为什么", "哪些", "多少", "请问", "一下",
-        "a", "an", "the", "is", "are", "of", "in", "to", "for", "and", "or",
-    }
-)
 
 
 def chunk_id_to_point_id(chunk_id: str) -> str:
@@ -40,18 +26,8 @@ def chunk_id_to_point_id(chunk_id: str) -> str:
 
 
 def tokenize_zh(text: str) -> list[str]:
-    """Tokenize Chinese/English text using jieba search mode, filtering punctuation & stopwords."""
-    if not text:
-        return []
-    tokens: list[str] = []
-    for tok in jieba.lcut_for_search(text):
-        cleaned = tok.strip().lower()
-        if not cleaned or cleaned in STOPWORDS:
-            continue
-        if _PUNCT_ONLY_RE.match(cleaned):
-            continue
-        tokens.append(cleaned)
-    return tokens
+    """Tokenize Chinese/English legal text using structured legal tokens + jieba search mode."""
+    return tokenize_legal_zh(text)
 
 
 @contextmanager
@@ -133,6 +109,45 @@ def delete_chunks_by_ids(client: QdrantClient, chunk_ids: Sequence[str]) -> None
         collection_name=COLLECTION_NAME,
         points_selector=PointIdsList(points=point_ids),
     )
+
+
+def retrieve_existing_vectors_by_chunk_ids(
+    client: QdrantClient,
+    chunk_ids: Sequence[str],
+    *,
+    batch_size: int = 200,
+) -> dict[str, tuple[list[float], dict[str, Any]]]:
+    """Fetch existing (vector, payload) pairs from Qdrant keyed by chunk_id."""
+    if not chunk_ids or not client.collection_exists(COLLECTION_NAME):
+        return {}
+
+    existing: dict[str, tuple[list[float], dict[str, Any]]] = {}
+    unique_ids = list(dict.fromkeys(chunk_ids))
+    for start in range(0, len(unique_ids), batch_size):
+        batch_cids = unique_ids[start : start + batch_size]
+        point_ids = [chunk_id_to_point_id(cid) for cid in batch_cids]
+        records = client.retrieve(
+            collection_name=COLLECTION_NAME,
+            ids=point_ids,
+            with_payload=True,
+            with_vectors=True,
+        )
+        for rec in records:
+            payload = dict(rec.payload) if rec.payload else {}
+            cid = str(payload.get("chunk_id", ""))
+            raw_vec = rec.vector
+            if not cid or raw_vec is None:
+                continue
+            if isinstance(raw_vec, dict):
+                first_vec = next(iter(raw_vec.values()), None)
+                if first_vec is None:
+                    continue
+                vec = [float(x) for x in first_vec]
+            else:
+                vec = [float(x) for x in raw_vec]
+            existing[cid] = (vec, payload)
+
+    return existing
 
 
 def scroll_all_payloads(client: QdrantClient) -> list[dict[str, Any]]:

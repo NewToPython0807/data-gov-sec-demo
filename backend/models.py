@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class ChunkPayload(BaseModel):
-    """Exact 18-field payload schema stored in Qdrant and BM25 index."""
+    """Payload schema stored in Qdrant and BM25 index (V1 18 fields + V2 extensions)."""
 
     chunk_id: str
     doc_type: Literal["regulation", "standard"]
@@ -25,6 +25,10 @@ class ChunkPayload(BaseModel):
     official_url: str = ""
     source_url: str = ""
     keywords: list[str] = Field(default_factory=list)
+    article_num: int = 0
+    url_verified: bool = True
+    text_hash: str = ""
+    embed_model: str = ""
 
 
 class HealthCounts(BaseModel):
@@ -75,6 +79,7 @@ class StandardCatalogItem(BaseModel):
     summary: str = ""
     keywords: list[str] = Field(default_factory=list)
     official_url: str = ""
+    url_verified: bool = True
     chunk_count: int = 0
 
 
@@ -125,6 +130,8 @@ class ChatStreamRequest(BaseModel):
     query: str
     history: list[ChatHistoryMessage] = Field(default_factory=list)
     filters: ChatFilters = Field(default_factory=ChatFilters)
+    top_k: int | None = Field(default=None, ge=1, le=20)
+    min_cosine: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @field_validator("query")
     @classmethod
@@ -156,6 +163,10 @@ class CitationItem(BaseModel):
     source_url: str = ""
     keywords: list[str] = Field(default_factory=list)
     score: float
+    article_num: int = 0
+    url_verified: bool = True
+    exact_match: bool = False
+    cosine_score: float = 0.0
 
 
 class RewriteEventData(BaseModel):
@@ -164,6 +175,7 @@ class RewriteEventData(BaseModel):
     original_query: str
     rewritten_query: str
     was_rewritten: bool
+    fallback_reason: str = ""
 
 
 class CitationsEventData(BaseModel):
@@ -184,6 +196,10 @@ class DoneEventData(BaseModel):
     finish_reason: str = "stop"
     has_coverage: bool
     citation_count: int
+    confidence: float = 0.0
+    need_human: bool = False
+    invalid_citations_removed: list[str] = Field(default_factory=list)
+    degraded_llm: bool = False
 
 
 ErrorCode = Literal[

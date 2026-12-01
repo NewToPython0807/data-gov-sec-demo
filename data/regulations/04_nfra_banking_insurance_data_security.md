@@ -6,7 +6,7 @@ issuer: "国家金融监督管理总局"
 domain: "银行保险"
 category: "部门规章"
 effective_date: "2024-12-27"
-status: "现行有效"
+status: "现行有效（同时废止银保监办发〔2022〕118号）"
 source_url: "https://www.nfra.gov.cn/cn/view/pages/governmentDetail.html?docId=1192311&itemId=861&generaltype=1"
 ---
 

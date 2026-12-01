@@ -28,8 +28,8 @@ DATA_DIR = REPO_ROOT / "data"
 
 app = FastAPI(
     title="金融数据治理与数据安全合规助手",
-    version="1.0.0",
-    description="Financial Data Governance & Data Security Knowledge Base RAG Assistant (V1 MVP)",
+    version="2.0.0",
+    description="Financial Data Governance & Data Security Knowledge Base RAG Assistant (V2)",
 )
 
 if FRONTEND_DIR.exists():
@@ -168,6 +168,7 @@ async def kb_catalog() -> CatalogResponse:
             summary=item.get("summary", ""),
             keywords=list(item.get("keywords", [])),
             official_url=item.get("official_url", ""),
+            url_verified=bool(item.get("url_verified", True)),
             chunk_count=doc_chunk_counts.get(item["standard_id"], 0),
         )
         for item in std_items

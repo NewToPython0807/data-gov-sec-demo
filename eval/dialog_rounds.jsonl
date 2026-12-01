@@ -1,0 +1,3 @@
+{"round": 1, "id": "D-01", "query": "数据分类分级有什么要求？", "offline_query": "数据分类分级有什么要求？", "expect_non_empty": true}
+{"round": 2, "id": "D-02", "query": "那银行具体怎么做？", "offline_query": "银行 数据分类分级 具体怎么做？", "expect_top1_doc_ids": ["nfra_ds_2024", "cbirc_dg_2018"], "forbidden_top1_doc_ids": ["pboc_ds_2025"]}
+{"round": 3, "id": "D-03", "query": "那这个办法的法律责任或监督管理处罚规定是什么？", "offline_query_template": "《{prev_top1_doc_name}》的法律责任或监督管理处罚规定是什么？", "expect_same_doc_as_prev": true, "anchors": ["法律责任", "监督管理", "处罚"]}

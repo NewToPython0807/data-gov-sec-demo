@@ -11,7 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import REPO_ROOT, Settings, get_settings
-from backend.ingest.chunker import chunk_regulation_file, chunk_standards_file
+from backend.ingest.chunker import (
+    check_article_continuity,
+    chunk_regulation_file,
+    chunk_standards_file,
+)
 from backend.ingest.embedder import embed_texts
 from backend.ingest.store import (
     BM25_FILENAME,
@@ -20,10 +24,13 @@ from backend.ingest.store import (
     delete_chunks_by_ids,
     ensure_collection,
     open_qdrant_client,
+    retrieve_existing_vectors_by_chunk_ids,
     scroll_all_payloads,
     upsert_chunks,
 )
+from backend.logger import append_jsonl, utc8_now_iso
 from backend.models import ChunkPayload
+from backend.rag.retriever import invalidate_cache as invalidate_retriever_cache
 
 
 def _sha256_file(path: Path) -> str:
@@ -63,6 +70,11 @@ def save_manifest(storage_dir: Path, manifest: dict[str, Any]) -> Path:
         encoding="utf-8",
     )
     return manifest_path
+
+
+def _append_ingest_history(storage_dir: Path, record: dict[str, Any]) -> None:
+    history_path = storage_dir / "logs" / "ingest_history.jsonl"
+    append_jsonl(history_path, {"ts": utc8_now_iso(), **record})
 
 
 def discover_source_files(data_dir: Path) -> list[tuple[Path, str]]:
@@ -106,6 +118,9 @@ def run_ingest(
     storage_dir = Path(cfg.STORAGE_DIR)
     qdrant_path = Path(cfg.QDRANT_PATH)
 
+    effective_model = "mock-sha256" if mock_embedding else cfg.EMBEDDING_MODEL
+    effective_dim = cfg.EMBEDDING_DIM
+
     sources = discover_source_files(resolved_data_dir)
     if not sources:
         raise FileNotFoundError(
@@ -118,6 +133,19 @@ def run_ingest(
         else load_manifest(storage_dir)
     )
     old_files: dict[str, Any] = dict(old_manifest.get("files", {}))
+
+    if not force and not dry_run and old_files:
+        old_model = str(old_manifest.get("embedding_model", "") or "")
+        old_dim = int(old_manifest.get("embedding_dim", 0) or 0)
+        if (old_model and old_model != effective_model) or (
+            old_dim and old_dim != effective_dim
+        ):
+            raise ValueError(
+                f"Embedding configuration mismatch: existing manifest uses "
+                f"model={old_model!r}, dim={old_dim}, but current settings specify "
+                f"model={effective_model!r}, dim={effective_dim}. "
+                "Please run with --force to rebuild the index."
+            )
 
     current_by_rel: dict[str, tuple[Path, str, str]] = {}
     for src_path, doc_type in sources:
@@ -142,11 +170,18 @@ def run_ingest(
 
     changed_rels = added_rels + modified_rels
     parsed_chunks_by_rel: dict[str, list[ChunkPayload]] = {}
+    all_parsed_chunks: list[ChunkPayload] = []
     for rel in changed_rels:
         src_path, doc_type, _ = current_by_rel[rel]
-        parsed_chunks_by_rel[rel] = _chunk_source(src_path, doc_type)
+        chunks = _chunk_source(src_path, doc_type)
+        for chunk in chunks:
+            chunk.embed_model = effective_model
+        parsed_chunks_by_rel[rel] = chunks
+        all_parsed_chunks.extend(chunks)
 
-    summary = {
+    continuity_warnings = check_article_continuity(all_parsed_chunks)
+
+    summary: dict[str, Any] = {
         "dry_run": dry_run,
         "force": force,
         "mock_embedding": mock_embedding,
@@ -154,8 +189,11 @@ def run_ingest(
         "modified": modified_rels,
         "unchanged": unchanged_rels,
         "deleted": deleted_rels,
-        "new_chunks": sum(len(v) for v in parsed_chunks_by_rel.values()),
+        "new_chunks": len(all_parsed_chunks),
+        "embedded_chunks": len(all_parsed_chunks),
+        "reused_chunks": 0,
         "total_chunks": 0,
+        "continuity_warnings": continuity_warnings,
     }
 
     if dry_run:
@@ -171,12 +209,30 @@ def run_ingest(
     needs_bm25_rebuild = needs_changes or not bm25_exists or not manifest_exists
 
     with open_qdrant_client(qdrant_path) as client:
-        ensure_collection(client, cfg.EMBEDDING_DIM, force_recreate=force)
+        ensure_collection(client, effective_dim, force_recreate=force)
+
+        existing_map: dict[str, tuple[list[float], dict[str, Any]]] = {}
+        if not force and modified_rels:
+            candidate_reuse_ids: list[str] = []
+            for rel in modified_rels:
+                old_ids = set(old_files.get(rel, {}).get("chunk_ids", []))
+                for chunk in parsed_chunks_by_rel[rel]:
+                    if chunk.chunk_id in old_ids:
+                        candidate_reuse_ids.append(chunk.chunk_id)
+            if candidate_reuse_ids:
+                existing_map = retrieve_existing_vectors_by_chunk_ids(
+                    client, candidate_reuse_ids
+                )
 
         if not force:
             ids_to_delete: list[str] = []
-            for rel in deleted_rels + modified_rels:
+            for rel in deleted_rels:
                 ids_to_delete.extend(old_files.get(rel, {}).get("chunk_ids", []))
+            for rel in modified_rels:
+                new_id_set = {c.chunk_id for c in parsed_chunks_by_rel[rel]}
+                for old_cid in old_files.get(rel, {}).get("chunk_ids", []):
+                    if old_cid not in new_id_set:
+                        ids_to_delete.append(old_cid)
             if ids_to_delete:
                 delete_chunks_by_ids(client, ids_to_delete)
 
@@ -184,18 +240,41 @@ def run_ingest(
         for rel in deleted_rels:
             new_files_manifest.pop(rel, None)
 
-        all_new_chunks: list[ChunkPayload] = []
-        for rel in changed_rels:
-            all_new_chunks.extend(parsed_chunks_by_rel[rel])
+        chunks_to_embed: list[ChunkPayload] = []
+        reused_chunks: list[ChunkPayload] = []
+        reused_vectors: list[list[float]] = []
 
-        if all_new_chunks:
-            vectors = embed_texts(
-                [c.text for c in all_new_chunks],
-                keys=[c.chunk_id for c in all_new_chunks],
+        for rel in changed_rels:
+            for chunk in parsed_chunks_by_rel[rel]:
+                cached = existing_map.get(chunk.chunk_id)
+                if cached is not None:
+                    vec, payload = cached
+                    if (
+                        chunk.text_hash
+                        and payload.get("text_hash") == chunk.text_hash
+                        and payload.get("embed_model") == effective_model
+                        and len(vec) == effective_dim
+                    ):
+                        reused_chunks.append(chunk)
+                        reused_vectors.append(vec)
+                        continue
+                chunks_to_embed.append(chunk)
+
+        if chunks_to_embed:
+            new_vectors = embed_texts(
+                [c.text for c in chunks_to_embed],
+                keys=[c.chunk_id for c in chunks_to_embed],
                 mock=mock_embedding,
                 settings=cfg,
             )
-            upsert_chunks(client, all_new_chunks, vectors)
+            upsert_chunks(client, chunks_to_embed, new_vectors)
+
+        if reused_chunks:
+            upsert_chunks(client, reused_chunks, reused_vectors)
+
+        summary["embedded_chunks"] = len(chunks_to_embed)
+        summary["reused_chunks"] = len(reused_chunks)
+        summary["new_chunks"] = len(chunks_to_embed)
 
         now_iso = _utc_now_iso()
         for rel in changed_rels:
@@ -216,15 +295,111 @@ def run_ingest(
 
         if needs_bm25_rebuild:
             build_and_save_bm25_index(all_payloads, storage_dir)
+            invalidate_retriever_cache()
 
         updated_manifest = {
             "version": "1.0",
-            "embedding_model": "mock-sha256" if mock_embedding else cfg.EMBEDDING_MODEL,
-            "embedding_dim": cfg.EMBEDDING_DIM,
+            "embedding_model": effective_model,
+            "embedding_dim": effective_dim,
             "files": dict(sorted(new_files_manifest.items())),
         }
         save_manifest(storage_dir, updated_manifest)
 
+    _append_ingest_history(
+        storage_dir,
+        {
+            "action": "ingest",
+            "force": force,
+            "mock_embedding": mock_embedding,
+            "embedding_model": effective_model,
+            "embedding_dim": effective_dim,
+            "added": added_rels,
+            "modified": modified_rels,
+            "unchanged": unchanged_rels,
+            "deleted": deleted_rels,
+            "embedded_chunks": summary["embedded_chunks"],
+            "reused_chunks": summary["reused_chunks"],
+            "total_chunks": summary["total_chunks"],
+            "continuity_warnings": continuity_warnings,
+        },
+    )
+
+    return summary
+
+
+def rollback_doc(
+    doc_id: str,
+    *,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    """Delete all chunks for doc_id from Qdrant, update manifest.json, rebuild BM25, and log."""
+    target_doc_id = (doc_id or "").strip()
+    if not target_doc_id:
+        raise ValueError("doc_id must be non-empty for --rollback")
+
+    cfg = settings or get_settings()
+    storage_dir = Path(cfg.STORAGE_DIR)
+    qdrant_path = Path(cfg.QDRANT_PATH)
+
+    deleted_chunk_ids: list[str] = []
+    remaining_payloads: list[dict[str, Any]] = []
+
+    with open_qdrant_client(qdrant_path) as client:
+        all_payloads = scroll_all_payloads(client)
+        deleted_chunk_ids = [
+            str(p["chunk_id"])
+            for p in all_payloads
+            if p.get("doc_id") == target_doc_id and p.get("chunk_id")
+        ]
+        if deleted_chunk_ids:
+            delete_chunks_by_ids(client, deleted_chunk_ids)
+        remaining_payloads = scroll_all_payloads(client)
+
+    deleted_set = set(deleted_chunk_ids)
+    manifest = load_manifest(storage_dir)
+    files = dict(manifest.get("files", {}))
+    updated_files: dict[str, Any] = {}
+    affected_rels: list[str] = []
+
+    for rel, entry in files.items():
+        entry_copy = dict(entry)
+        doc_ids = list(entry_copy.get("doc_ids", []))
+        chunk_ids = list(entry_copy.get("chunk_ids", []))
+        touches_doc = target_doc_id in doc_ids or any(
+            cid in deleted_set for cid in chunk_ids
+        )
+        if not touches_doc:
+            updated_files[rel] = entry_copy
+            continue
+
+        affected_rels.append(rel)
+        new_doc_ids = [d for d in doc_ids if d != target_doc_id]
+        new_chunk_ids = [
+            cid
+            for cid in chunk_ids
+            if cid not in deleted_set and cid != f"std::{target_doc_id}"
+        ]
+        if new_doc_ids and new_chunk_ids:
+            entry_copy["doc_ids"] = new_doc_ids
+            entry_copy["chunk_ids"] = new_chunk_ids
+            entry_copy["chunk_count"] = len(new_chunk_ids)
+            entry_copy["updated_at"] = _utc_now_iso()
+            updated_files[rel] = entry_copy
+
+    manifest["files"] = dict(sorted(updated_files.items()))
+    save_manifest(storage_dir, manifest)
+
+    build_and_save_bm25_index(remaining_payloads, storage_dir)
+    invalidate_retriever_cache()
+
+    summary = {
+        "action": "rollback",
+        "doc_id": target_doc_id,
+        "deleted_chunks": len(deleted_chunk_ids),
+        "remaining_chunks": len(remaining_payloads),
+        "affected_files": affected_rels,
+    }
+    _append_ingest_history(storage_dir, summary)
     return summary
 
 
@@ -254,9 +429,25 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional override for data directory (default: ./data).",
     )
+    parser.add_argument(
+        "--rollback",
+        type=str,
+        default=None,
+        metavar="DOC_ID",
+        help="Delete all indexed points for DOC_ID, update manifest.json, and rebuild BM25.",
+    )
     args = parser.parse_args(argv)
 
     try:
+        if args.rollback:
+            rb = rollback_doc(args.rollback)
+            print(
+                f"[ROLLBACK] doc_id={rb['doc_id']}, "
+                f"deleted_chunks={rb['deleted_chunks']}, "
+                f"remaining_chunks={rb['remaining_chunks']}"
+            )
+            return 0
+
         summary = run_ingest(
             force=args.force,
             dry_run=args.dry_run,
@@ -274,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
         f"unchanged={len(summary['unchanged'])}, "
         f"deleted={len(summary['deleted'])}, "
         f"new_chunks={summary['new_chunks']}, "
+        f"reused_chunks={summary.get('reused_chunks', 0)}, "
         f"total_chunks={summary['total_chunks']}"
     )
     return 0
